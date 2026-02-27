@@ -1,0 +1,70 @@
+{
+  "vars": {
+    "repo": ".",
+    "artifacts": "artifacts",
+    "publish": "publish",
+    "state": "publish/_state",
+    "trimmed": "publish/_trimmed/staging",
+    "rid": "win-x64",
+    "conf": "Release"
+  },
+
+  "pipelines": {
+    "full": [
+      { "type": "dotnet", "name": "tool restore", "args": ["tool", "restore"], "cwd": "{repo}" },
+
+      { "type": "version", "name": "version (GitVersion FullSemVer)", "strategy": "gitversion", "showVariable": "FullSemVer", "outVar": "version", "cwd": "{repo}" },
+
+      { "type": "dotnet", "name": "restore", "args": ["restore"], "cwd": "{repo}" },
+
+      { "type": "exec", "name": "clean backend out", "file": "cmd", "args": ["/c", "rmdir /s /q \"{publish}\\backend\" 2>nul & mkdir \"{publish}\\backend\""], "cwd": "{repo}" },
+      { "type": "exec", "name": "clean frontend out", "file": "cmd", "args": ["/c", "rmdir /s /q \"{publish}\\frontend\" 2>nul & mkdir \"{publish}\\frontend\""], "cwd": "{repo}" },
+      
+      {
+        "type": "dotnet",
+        "name": "publish api",
+        "args": ["publish", "APP.Api/APP.Api.csproj", "-c", "{conf}", "-r", "{rid}", "--self-contained", "true", "-o", "{publish}/backend", "-p:Version={version}", "-p:PublishReadyToRun=true"],
+        "cwd": "{repo}"
+      },
+
+      {
+        "type": "dotnet",
+        "name": "publish UI blazor",
+        "args": ["publish", "UI/UI.csproj", "-c", "{conf}", "-o", "{publish}/frontend", "-p:Version={version}", "-p:BlazorEnableCompression=true", "-p:BlazorWebAssemblyEnableLinking=true"],
+        "cwd": "{repo}"
+      },
+
+      { "type": "manifest", "name": "baseline", "root": "{publish}", "out": "{state}/baseline.json", "excludeDirs": ["_state","_trimmed",".git"] },
+
+      { "type": "zip", "name": "zip full", "root": "{publish}", "out": "{artifacts}/APP-{version}.zip", "level": "fast" }
+    ],
+
+    "trimmed": [
+      { "type": "dotnet", "name": "tool restore", "args": ["tool", "restore"], "cwd": "{repo}" },
+      { "type": "version", "name": "version (GitVersion FullSemVer)", "strategy": "gitversion", "showVariable": "FullSemVer", "outVar": "version", "cwd": "{repo}" },
+
+      { "type": "dotnet", "name": "restore", "args": ["restore"], "cwd": "{repo}" },
+
+      { "type": "exec", "name": "clean backend out", "file": "cmd", "args": ["/c", "rmdir /s /q \"{publish}\\backend\" 2>nul & mkdir \"{publish}\\backend\""], "cwd": "{repo}" },
+      { "type": "exec", "name": "clean frontend out", "file": "cmd", "args": ["/c", "rmdir /s /q \"{publish}\\frontend\" 2>nul & mkdir \"{publish}\\frontend\""], "cwd": "{repo}" },
+      
+      {
+        "type": "dotnet",
+        "name": "publish api",
+        "args": ["publish", "APP.Api/APP.Api.csproj", "-c", "{conf}", "-r", "{rid}", "--self-contained", "true", "-o", "{publish}/backend", "-p:Version={version}", "-p:PublishReadyToRun=true"],
+        "cwd": "{repo}"
+      },
+
+      {
+        "type": "dotnet",
+        "name": "publish UI blazor",
+        "args": ["publish", "UI/UI.csproj", "-c", "{conf}", "-o", "{publish}/frontend", "-p:Version={version}", "-p:BlazorEnableCompression=true", "-p:BlazorWebAssemblyEnableLinking=true"],
+        "cwd": "{repo}"
+      },
+
+      { "type": "diff", "name": "diff", "root": "{publish}", "baseline": "{state}/baseline.json", "outDir": "{trimmed}", "excludeDirs": ["_state","_trimmed",".git"], "fastPath": true },
+
+      { "type": "zip", "name": "zip trimmed", "root": "{trimmed}", "out": "{artifacts}/APP-{version}-trimmed.zip", "level": "fast" }
+    ]
+  }
+}
